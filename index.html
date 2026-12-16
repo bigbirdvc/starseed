@@ -30,8 +30,11 @@ button:hover,button:focus-visible{color:#ffda96}button:disabled{opacity:.35;curs
 #demo #auto{font:600 10px system-ui;letter-spacing:.11em;padding:0 10px}
 #demo #auto[aria-pressed=true]{background:#ffda94;color:#281904}
 footer{bottom:86px;gap:7px}#garden{bottom:85px}#name{font-size:clamp(23px,3.45vh,38px)}#bar{margin-top:1px}
-@media(max-width:720px){#demo{width:min(96vw,457px);display:grid;grid-template-columns:1fr auto;gap:6px;padding:5px}#pick{grid-column:1/3;grid-row:1;justify-content:space-between}#demo #pick button{min-width:0;padding:0;flex:1}#demo #auto{justify-self:start}#demo #dims button{width:45px}footer{bottom:122px}#garden{bottom:auto;top:65px;right:14px;transform:none;font-size:9px}}
+@media(max-width:760px){#demo{width:min(96vw,457px);display:grid;grid-template-columns:1fr auto;gap:6px;padding:5px}#pick{grid-column:1/3;grid-row:1;justify-content:space-between}#demo #pick button{min-width:0;padding:0;flex:1}#demo #auto{justify-self:start}#demo #dims button{width:clamp(34px,10vw,45px)}footer{bottom:122px}#garden{bottom:auto;top:65px;right:14px;transform:none;font-size:9px}}
 @media(max-height:540px){#demo{bottom:4px;gap:4px;padding:3px;display:flex;width:auto}#demo button,#demo #pick button,#demo #dims button{height:26px;min-width:22px;width:auto;font-size:10px;padding:0 4px}footer{bottom:46px;gap:3px}#garden{bottom:42px;top:auto}#name{font-size:17px}#demo div{gap:0}}
+@media(max-height:540px) and (max-width:540px){
+ #demo{display:grid;width:96vw;gap:2px}#demo #pick button{padding:0;min-width:0}footer{bottom:72px}#garden{bottom:74px}
+}
 </style>
 <canvas id="sky" aria-label="Three comets collect light and form animated visions. Twelve lights reveal the next vision."></canvas>
 <header><div><svg width="32" height="32" viewBox="-17 -17 34 34" fill="none" stroke="#ffdb92" stroke-width="1.1"><ellipse id="loop" rx="5" ry="16"/><use href="#loop" transform="rotate(45)"/><use href="#loop" transform="rotate(90)"/><use href="#loop" transform="rotate(135)"/><circle r="2.6" fill="#ffdb92"/></svg>STARSEED <small>v2</small></div>
@@ -121,7 +124,16 @@ function stamp(tex,diam,theta){
 }
 const forms=['Oracle','Infinity knot','Prism lynx','Threefold mind','Machine elf','Dream mantis','Hypercube','Seraph','Folding shrine','Cathedral','The visitor','Twin serpents'];
 let preview=null,dimension=3;
-const native=k=>[2,4,3,3,3,3,4,3,4,2,3,4][k];
+let firstExpanded=0;
+try{
+ firstExpanded=Number(localStorage.getItem('starseed.expanded')??floor(offset/12));
+ localStorage.setItem('starseed.expanded',firstExpanded)
+}catch{}
+const native=({i,k})=>{
+ const phase=(i-firstExpanded)%5;
+ return phase===1?5:phase===3?10:[2,4,3,3,3,3,4,3,4,2,3,4][k];
+};
+const dimensions=[2,3,4,5,10];
 function pick(i){
  preview=design(i);display()
 }
@@ -131,13 +143,13 @@ function display(){
  $('level').textContent=preview?'Preview '+(model.k+1)+' · '+dimension+'D':'Vision '+String(cycle+1).padStart(3,'0');
  $('auto').setAttribute('aria-pressed',!preview);
  Array.from($('pick').children).forEach((e,j)=>e.setAttribute('aria-pressed',j===model.k));
- Array.from($('dims').children).forEach((e,j)=>e.setAttribute('aria-pressed',j+2===(preview?dimension:native(model.k))))
+ Array.from($('dims').children).forEach((e,j)=>e.setAttribute('aria-pressed',dimensions[j]===(preview?dimension:native(model))))
 }
 $('auto').onclick=()=>{preview=null;display()};
-for(let j=0;j<15;j++){
- let btn=document.createElement('button');btn.textContent=j<12?j+1:j-10+'D';
+for(let j=0;j<12+dimensions.length;j++){
+ let btn=document.createElement('button');btn.textContent=j<12?j+1:dimensions[j-12]+'D';
  btn.title=j<12?forms[j]:btn.textContent;btn.setAttribute('aria-label',btn.title);
- btn.onclick=()=>{if(j<12){if(!preview)dimension=native(current.k);pick(j)}else{dimension=j-10;if(!preview)preview=current;display()}};
+ btn.onclick=()=>{if(j<12){if(!preview)dimension=native(current);pick(j)}else{dimension=dimensions[j-12];if(!preview)preview=current;display()}};
  $(j<12?'pick':'dims').append(btn)
 }
 const jewels=[['#40ffdc','#f026b7','#ffb534'],['#52caff','#ff41ad','#ffbc5c'],['#ff4fa5','#45efff','#ffd563'],['#b676ff','#41ffe2','#ff7825'],['#20e6fb','#ff438c','#ffbd49'],['#94ff43','#44f3e7','#ff45b4'],['#ffa535','#3de5ff','#ff51a8'],['#b6ff42','#35eddb','#ff44b5'],['#ff5364','#ffbd47','#985fff'],['#d483ff','#74faff','#ffda77'],['#ff9472','#ff4799','#ffdb67'],['#26edff','#ff548a','#ffce54']];
@@ -151,14 +163,57 @@ function design(i){
  
  return art
 }
+// Compose rotations once per frame. Each row is a rotated basis vector.
+// Retain three spatial axes and a fourth for perspective.
+function projector(n,t,seed,cube){
+ const rows=Array.from({length:n},(_,i)=>Float64Array.from({length:n},(_,j)=>+(i===j)));
+ function plane(i,j,angle){
+  const c=cos(angle),s=sin(angle),a=rows[i],b=rows[j];
+  for(let k=0;k<n;k++){const v=a[k];a[k]=v*c+b[k]*s;b[k]=b[k]*c-v*s}
+ }
+ for(let j=3;j<n;j++){
+  plane(j,3+(j-2)%(n-3),t*(.21+.041*j)+j*.81+seed);
+ }
+ if(cube){
+  for(let j=n-1;j>=3;j--)plane(j%3,j,t*(.19+.034*j)+j*1.37)
+  for(let j=0;j<n;j++)plane(j,(j+3)%n,.72*sin(.33*t+j*2.4))
+ }else if(n===5){
+  plane(0,3,.82*sin(t*.61));plane(1,4,.94*sin(t*.53+1));plane(2,4,.58*cos(t*.39))
+ }else{
+  for(let j=3;j<n;j++)plane((j+1)%3,j,.68*sin(.26*t+.058*j*t+1.7*j+seed));
+  plane(0,1,.36*sin(.43*t))
+ }
+ plane(0,2,.52*sin(.63*t));plane(1,2,.27*cos(.54*t));
+ const [a,b,c,d]=rows;
+ return v=>{
+  let x=0,y=0,z=0,q=0;
+  for(let j=0;j<n;j++){let u=v[j];x+=a[j]*u;y+=b[j]*u;z+=c[j]*u;q+=d[j]*u}
+  const s=910/max(530,970-z-.57*q);
+  return [x*s,y*s,s]
+ }
+}
 function world(A,t,size,g,dim){
  const {k,pal:C,a,b}=A,elf=k===4,angel=k===7,alien=k===10;
  g.save();g.scale(size,size);g.lineJoin='round';g.lineCap='round';
- const D=dim>2,H=dim===4;
+ const D=dim>2,H=dim>=4;
+ const project=dim>4?projector(dim,t,a*T,k===6):null;
+ const vector=project?new Float64Array(dim):null;
  const turn=D?.64*sin(.71*t+.4):0,nod=D?.24*cos(.58*t):0,ct=cos(turn),st=sin(turn),cp=cos(nod),sp=sin(nod),
  angle=H?1.2*sin(t*.65+.2):0,cf=cos(angle),sf=sin(angle),roll=H?.86*sin(t*.47+1.2):0,cr=cos(roll),sr=sin(roll);
  function P(x,y,z=0,w=0){
   if(!D)return [x,y,1];
+  if(project){
+   // Lift the surface into smooth, independent harmonics before rotation.
+   const v=vector,u=x*.014,r=y*.014,h=z*.012;
+   v[0]=x;v[1]=y;v[2]=z;v[3]=w+.002*x*y+39*sin(r*1.5+t);
+   v[4]=71*sin(u+.6*h+.5*t)*cos(r-.32*t)+.31*z;
+   if(dim===10){
+    v[5]=62*sin(r*1.6-h+t*.4);v[6]=54*cos(1.8*u+r+.67*t);
+    v[7]=.44*(x*cos(r+t*.36)-y*sin(u-t*.4));
+    v[8]=60*sin(u-r+h-t*.52);v[9]=45*cos(u*u+r*r*.7-.81*t)+w*.31
+   }
+   return project(v)
+  }
   if(H){
    let Q=w+.002*x*y+36*sin(y*.019+t);
    let q=Q*cf-x*sf;
@@ -439,6 +494,23 @@ function world(A,t,size,g,dim){
    }
   }
   eye(P,0,0,0,37)
+ }else if(k===6&&project){
+  // Every edge joins vertices differing by one coordinate.
+  const count=1<<dim,r=dim===5?99:78;
+  const vertices=Array.from({length:count},(_,i)=>{
+   for(let j=0;j<dim;j++)vector[j]=(i&(1<<j))?r:-r;
+   return project(vector)
+  });
+  for(let j=0;j<dim;j++){
+   const bit=1<<j;
+   for(let i=0;i<count;i++)if(!(i&bit)){
+    const p=vertices[i],q=vertices[i+bit],depth=(p[2]+q[2])*.5;
+    // Illuminate opposite four-dimensional faces inside the ten-cube.
+    const face=dim===10&&j<4&&(i<16||i>=count-16);
+    draw([p,q],C[j%3],dim===5?1.55:face?1.36:.74,dim===5?.78:face?.88:min(.52,.14*depth**5))
+   }
+  }
+  for(const p of vertices)if(dim===5||p[2]>1.15)bead(p,dim===5?2.9:1.2,C[1],.88)
  }else if(k===6){
   for(let l=1;l<=8;l++){
    let r=l*13,p=[];
@@ -463,7 +535,7 @@ function world(A,t,size,g,dim){
  g.restore()
 }
 
-function render(art,t,scale,g=ctx,dim=native(art.k)){
+function render(art,t,scale,g=ctx,dim=native(art)){
  if(dim>2||![0,9].includes(art.k)){
   if(dim===2&&art.k===6){g.save();g.rotate(t*.16);world(art,t,scale*(.91+.09*sin(t)),g,dim);g.restore();return}
   return world(art,t,scale,g,dim)
